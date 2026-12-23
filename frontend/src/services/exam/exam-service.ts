@@ -38,16 +38,6 @@ export async function startExamSession(
   return data;
 }
 
-export async function getExamSession(sessionId: string): Promise<ExamSession> {
-  const { data, error } = await apiClient.GET("/exam-sessions/{session_id}", {
-    params: { path: { session_id: sessionId } },
-  });
-  if (error || !data) {
-    throw new Error("Failed to fetch exam session");
-  }
-  return data;
-}
-
 export async function saveExamAnswer(
   sessionId: string,
   cardId: string,

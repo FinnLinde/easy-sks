@@ -1,47 +1,59 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  getSettings,
-  updateSettings,
-  type AppSettings,
-} from "@/services/settings/settings-service";
-import { notifySettingsUpdated } from "@/services/settings/app-settings-context";
+import { useAppSettings } from "@/services/settings/app-settings-context";
+import { updateSettings, type AppSettings } from "@/services/settings/settings-service";
 
 const DEFAULT_CHAT_MODEL = "gpt-6-luna";
 const DEFAULT_TRANSCRIPTION_MODEL = "gpt-transcribe";
 
 export function SettingsForm() {
-  const [settings, setSettings] = useState<AppSettings | null>(null);
-  const [aiEnabled, setAiEnabled] = useState(false);
-  const [chatModel, setChatModel] = useState("");
-  const [transcriptionModel, setTranscriptionModel] = useState("");
+  const { settings, loading, refresh } = useAppSettings();
+
+  if (settings) {
+    return <SettingsFields initialSettings={settings} onSaved={refresh} />;
+  }
+
+  if (loading) {
+    return (
+      <div className="space-y-3">
+        <Skeleton className="h-8 w-40" />
+        <Skeleton className="h-48 w-full" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="rounded-2xl border border-red-500/30 bg-red-500/10 p-6 text-sm">
+      <p>Settings konnten nicht geladen werden.</p>
+      <Button variant="outline" className="mt-3" onClick={refresh}>
+        Erneut versuchen
+      </Button>
+    </div>
+  );
+}
+
+function SettingsFields({
+  initialSettings,
+  onSaved,
+}: {
+  initialSettings: AppSettings;
+  onSaved: () => void;
+}) {
+  const [settings, setSettings] = useState(initialSettings);
+  const [aiEnabled, setAiEnabled] = useState(initialSettings.ai_enabled);
+  const [chatModel, setChatModel] = useState(initialSettings.openai_chat_model);
+  const [transcriptionModel, setTranscriptionModel] = useState(
+    initialSettings.openai_transcription_model
+  );
   const [keyDraft, setKeyDraft] = useState("");
-  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-
-  const loadSettings = useCallback(async () => {
-    setLoading(true);
-    setErrorMessage(null);
-    try {
-      const current = await getSettings();
-      applySettings(current);
-    } catch {
-      setErrorMessage("Settings konnten nicht geladen werden.");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void loadSettings();
-  }, [loadSettings]);
 
   function applySettings(next: AppSettings) {
     setSettings(next);
@@ -49,6 +61,7 @@ export function SettingsForm() {
     setChatModel(next.openai_chat_model);
     setTranscriptionModel(next.openai_transcription_model);
     setKeyDraft("");
+    onSaved();
   }
 
   async function save() {
@@ -67,7 +80,6 @@ export function SettingsForm() {
       }
       const updated = await updateSettings(body);
       applySettings(updated);
-      notifySettingsUpdated();
       setStatusMessage("Einstellungen gespeichert.");
     } catch {
       setErrorMessage("Einstellungen konnten nicht gespeichert werden.");
@@ -83,33 +95,12 @@ export function SettingsForm() {
     try {
       const updated = await updateSettings({ openai_api_key: null });
       applySettings(updated);
-      notifySettingsUpdated();
       setStatusMessage("OpenAI-Key entfernt.");
     } catch {
       setErrorMessage("Key konnte nicht entfernt werden.");
     } finally {
       setSaving(false);
     }
-  }
-
-  if (loading) {
-    return (
-      <div className="space-y-3">
-        <Skeleton className="h-8 w-40" />
-        <Skeleton className="h-48 w-full" />
-      </div>
-    );
-  }
-
-  if (!settings) {
-    return (
-      <div className="rounded-2xl border border-red-500/30 bg-red-500/10 p-6 text-sm">
-        <p>{errorMessage ?? "Settings sind nicht verfügbar."}</p>
-        <Button variant="outline" className="mt-3" onClick={loadSettings}>
-          Erneut versuchen
-        </Button>
-      </div>
-    );
   }
 
   return (

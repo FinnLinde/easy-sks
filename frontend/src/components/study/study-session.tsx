@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState, useSyncExternalStore } from "react";
 import { ArrowRight } from "lucide-react";
 import { SpeechAnswerInput } from "@/components/speech/speech-answer-input";
 import { Flashcard } from "@/components/study/flashcard";
@@ -11,6 +11,7 @@ import { TopicFilter } from "@/components/study/topic-filter";
 import { WelcomeOverlay } from "@/components/study/welcome-overlay";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useAsyncData } from "@/hooks/use-async-data";
 import { useAppSettings } from "@/services/settings/app-settings-context";
 import {
   evaluateStudyAnswer,
@@ -26,62 +27,43 @@ import {
 type StudyMode = "due" | "practice";
 type SessionPhase = "setup" | "active" | "complete";
 
+const WELCOME_KEY = "easy-sks-study-welcome-seen";
+const NO_CARDS: StudyCard[] = [];
+const subscribeToNothing = () => () => {};
+
 export function StudySession() {
   const { aiEnabled } = useAppSettings();
   const [topic, setTopic] = useState<TopicValue | undefined>(undefined);
   const [mode, setMode] = useState<StudyMode>("due");
   const [phase, setPhase] = useState<SessionPhase>("setup");
-  const [cards, setCards] = useState<StudyCard[]>([]);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [cardsCompleted, setCardsCompleted] = useState(0);
   const [revealed, setRevealed] = useState(false);
-  const [loading, setLoading] = useState(true);
   const [reviewing, setReviewing] = useState(false);
   const [evaluatingAnswer, setEvaluatingAnswer] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [showWelcome, setShowWelcome] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [welcomeDismissed, setWelcomeDismissed] = useState(false);
   const [answerDraftByCardId, setAnswerDraftByCardId] = useState<Record<string, string>>({});
   const [evaluationByCardId, setEvaluationByCardId] = useState<
     Record<string, StudyAnswerEvaluation>
   >({});
 
-  const welcomeKey = "easy-sks-study-welcome-seen";
-
-  const fetchCards = useCallback(
-    async (selectedTopic?: TopicValue) => {
-      setLoading(true);
-      setError(null);
-      try {
-        const nextCards =
-          mode === "practice"
-            ? await getPracticeCards(selectedTopic)
-            : await getDueCards(selectedTopic);
-        setCards(nextCards);
-      } catch {
-        setError("Fehler beim Laden der Karten. Ist der Server gestartet?");
-      } finally {
-        setLoading(false);
-      }
-    },
-    [mode]
+  const welcomeSeen = useSyncExternalStore(
+    subscribeToNothing,
+    () => localStorage.getItem(WELCOME_KEY) !== null,
+    () => true
   );
 
-  useEffect(() => {
-    void fetchCards(topic);
-  }, [topic, fetchCards]);
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    if (!localStorage.getItem(welcomeKey)) {
-      setShowWelcome(true);
-    }
-  }, [welcomeKey]);
+  const loadCards = useCallback(
+    () => (mode === "practice" ? getPracticeCards(topic) : getDueCards(topic)),
+    [mode, topic]
+  );
+  const { data, loading, failed, reload } = useAsyncData(loadCards);
+  const cards = data ?? NO_CARDS;
 
   const dismissWelcome = () => {
-    if (typeof window !== "undefined") {
-      localStorage.setItem(welcomeKey, "true");
-    }
-    setShowWelcome(false);
+    localStorage.setItem(WELCOME_KEY, "true");
+    setWelcomeDismissed(true);
   };
 
   const handleTopicChange = (newTopic: TopicValue | undefined) => {
@@ -98,6 +80,7 @@ export function StudySession() {
     setCurrentIndex(0);
     setRevealed(false);
     setCardsCompleted(0);
+    setActionError(null);
     setAnswerDraftByCardId({});
     setEvaluationByCardId({});
     setPhase("active");
@@ -108,6 +91,7 @@ export function StudySession() {
     if (!current) return;
 
     setReviewing(true);
+    setActionError(null);
     try {
       await reviewCard(current.card.card_id, rating);
       const nextIndex = currentIndex + 1;
@@ -120,23 +104,22 @@ export function StudySession() {
         setPhase("complete");
         setCurrentIndex(0);
         setRevealed(false);
-        await fetchCards(topic);
+        reload();
       }
     } catch {
-      setError("Fehler beim Bewerten der Karte.");
-      setPhase("setup");
+      setActionError("Bewertung konnte nicht gespeichert werden. Bitte erneut versuchen.");
     } finally {
       setReviewing(false);
     }
   };
 
-  const handleStartNewSession = async () => {
+  const handleStartNewSession = () => {
     setPhase("setup");
     setCurrentIndex(0);
     setRevealed(false);
     setAnswerDraftByCardId({});
     setEvaluationByCardId({});
-    await fetchCards(topic);
+    reload();
   };
 
   const currentCard = cards[currentIndex];
@@ -157,7 +140,7 @@ export function StudySession() {
   const handleEvaluateAnswer = async () => {
     if (!currentCardId) return;
     setEvaluatingAnswer(true);
-    setError(null);
+    setActionError(null);
     try {
       const evaluation = await evaluateStudyAnswer(currentCardId, currentAnswerDraft);
       setEvaluationByCardId((previous) => ({
@@ -165,7 +148,7 @@ export function StudySession() {
         [currentCardId]: evaluation,
       }));
     } catch {
-      setError("KI-Bewertung konnte nicht geladen werden.");
+      setActionError("KI-Bewertung konnte nicht geladen werden.");
     } finally {
       setEvaluatingAnswer(false);
     }
@@ -221,11 +204,13 @@ export function StudySession() {
                 <Skeleton className="h-8 w-32" />
                 <Skeleton className="h-48 w-full" />
               </div>
-            ) : error ? (
+            ) : failed ? (
               <div className="rounded-2xl border border-red-500/30 bg-red-500/10 p-10 text-center">
-                <p className="text-destructive">{error}</p>
+                <p className="text-destructive">
+                  Fehler beim Laden der Karten. Ist der Server gestartet?
+                </p>
                 <button
-                  onClick={() => fetchCards(topic)}
+                  onClick={reload}
                   className="mt-4 text-sm text-muted-foreground underline"
                 >
                   Erneut versuchen
@@ -236,7 +221,7 @@ export function StudySession() {
                 <h2 className="text-lg font-semibold">Session vorbereiten</h2>
                 <p className="mt-2 text-sm text-muted-foreground">
                   {mode === "due"
-                    ? "Wiederholung priorisiert fällige Karten."
+                    ? "Fällige Karten kommen zuerst, dazu neue Karten bis insgesamt 20 pro Session."
                     : "Practice nutzt deine verfügbaren Karten unabhängig von Fälligkeit."}
                 </p>
 
@@ -350,6 +335,8 @@ export function StudySession() {
               )}
             </div>
 
+            {actionError ? <p className="text-sm text-destructive">{actionError}</p> : null}
+
             {revealed && (
               <RatingButtons
                 onRate={handleRate}
@@ -365,7 +352,7 @@ export function StudySession() {
         )}
       </div>
 
-      {showWelcome && <WelcomeOverlay onDismiss={dismissWelcome} />}
+      {!welcomeSeen && !welcomeDismissed && <WelcomeOverlay onDismiss={dismissWelcome} />}
     </>
   );
 }
