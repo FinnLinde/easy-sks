@@ -6,7 +6,10 @@ scheduling domain imports from the other.
 
 from __future__ import annotations
 
+from collections import defaultdict
+from collections.abc import Iterable
 from datetime import date, datetime, timedelta, timezone
+from itertools import chain, zip_longest
 
 from card.model.card import Card
 from common.errors import NotFoundError
@@ -48,13 +51,13 @@ class StudyService:
 
     async def get_due_cards(self, topic: SksTopic | None = None) -> list[StudyCard]:
         cards = await self._load_cards(topic)
-        return await self._build_due_queue(cards, persist_new_cards=True)
+        return await self._build_due_queue(cards)
 
     async def get_practice_cards(
         self, topic: SksTopic | None = None
     ) -> list[StudyCard]:
         cards = await self._load_cards(topic)
-        due_queue = await self._build_due_queue(cards, persist_new_cards=True)
+        due_queue = await self._build_due_queue(cards)
         return await self._extend_to_practice_queue(due_queue, cards)
 
     async def _load_cards(self, topic: SksTopic | None) -> dict[str, Card]:
@@ -65,11 +68,7 @@ class StudyService:
         )
         return {card.card_id: card for card in cards}
 
-    async def _build_due_queue(
-        self,
-        cards: dict[str, Card],
-        persist_new_cards: bool,
-    ) -> list[StudyCard]:
+    async def _build_due_queue(self, cards: dict[str, Card]) -> list[StudyCard]:
         now = datetime.now(timezone.utc)
         due_infos = await self._scheduling_repo.get_due(before=now)
         queue = [
@@ -80,9 +79,6 @@ class StudyService:
         new_cards = await self._pick_new_cards(
             cards, limit=self._new_card_limit_per_queue - len(queue)
         )
-        if persist_new_cards:
-            for study_card in new_cards:
-                await self._scheduling_repo.save(study_card.scheduling_info)
         return queue + new_cards
 
     async def _extend_to_practice_queue(
@@ -121,7 +117,9 @@ class StudyService:
             return []
 
         known_ids = {info.card_id for info in await self._scheduling_repo.list_all()}
-        new_cards = [card for card_id, card in cards.items() if card_id not in known_ids]
+        new_cards = _interleave_by_topic(
+            card for card_id, card in cards.items() if card_id not in known_ids
+        )
         return [
             StudyCard(
                 card=card,
@@ -131,13 +129,13 @@ class StudyService:
         ]
 
     async def review_card(self, card_id: str, rating: Rating) -> StudyCard:
-        scheduling_info = await self._scheduling_repo.get_by_card_id(card_id)
-        if scheduling_info is None:
-            raise NotFoundError(f"No scheduling info found for card {card_id!r}")
-
         card = await self._card_repo.get_by_id(card_id)
         if card is None:
             raise NotFoundError(f"Card {card_id!r} not found")
+
+        scheduling_info = await self._scheduling_repo.get_by_card_id(card_id)
+        if scheduling_info is None:
+            scheduling_info = CardSchedulingInfo(card_id=card_id)
 
         updated_info, review_log = self._scheduling_service.review_card(
             scheduling_info, rating
@@ -154,10 +152,6 @@ class StudyService:
     ) -> StudyAnswerEvaluation:
         if self._answer_evaluator is None:
             raise RuntimeError("Study answer evaluator is not configured")
-
-        scheduling_info = await self._scheduling_repo.get_by_card_id(card_id)
-        if scheduling_info is None:
-            raise NotFoundError(f"No scheduling info found for card {card_id!r}")
 
         card = await self._card_repo.get_by_id(card_id)
         if card is None:
@@ -191,8 +185,7 @@ class StudyService:
 
     async def get_dashboard_summary(self) -> DashboardSummary:
         cards = await self._load_cards(topic=None)
-        due_cards = await self._build_due_queue(cards, persist_new_cards=False)
-        practice_cards = await self._extend_to_practice_queue(due_cards, cards)
+        due_cards = await self._build_due_queue(cards)
         review_logs = await self._scheduling_repo.list_review_logs()
 
         due_by_topic: dict[str, int] = {topic.value: 0 for topic in SksTopic}
@@ -221,8 +214,16 @@ class StudyService:
             streak_days=streak_days,
             due_by_topic=due_by_topic,
             recommended_topic=recommended_topic,
-            available_cards=len(practice_cards),
+            available_cards=len(cards),
         )
+
+
+def _interleave_by_topic(cards: Iterable[Card]) -> list[Card]:
+    cards_by_topic: dict[str, list[Card]] = defaultdict(list)
+    for card in cards:
+        cards_by_topic[card.tags[0] if card.tags else ""].append(card)
+    rounds = zip_longest(*cards_by_topic.values())
+    return [card for card in chain.from_iterable(rounds) if card is not None]
 
 
 def _calculate_streak_days(review_logs: list[ReviewLog], today: date) -> int:

@@ -13,7 +13,6 @@ import argparse
 import asyncio
 import json
 import sys
-from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
@@ -78,20 +77,6 @@ async def _seed_cards(session, *, reset: bool) -> tuple[int, int]:
                 short_answer=entry.get("short_answer", []),
                 tags=[entry["topic"]],
                 exam_sheets=entry.get("exam_sheets", []),
-            )
-        )
-        session.add(
-            CardSchedulingInfoRow(
-                card_id=card_id,
-                state=0,
-                stability=0.0,
-                difficulty=0.0,
-                elapsed_days=0,
-                scheduled_days=0,
-                reps=0,
-                lapses=0,
-                due=datetime.now(timezone.utc),
-                last_review=None,
             )
         )
         inserted += 1

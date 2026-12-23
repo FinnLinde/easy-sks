@@ -3,6 +3,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from card.model.card import Card
+from common.errors import NotFoundError
 from exam.model.exam_result import ExamEvaluation
 from scheduling.model.card_scheduling_info import CardSchedulingInfo
 from scheduling.model.rating import Rating
@@ -98,10 +99,36 @@ def _ids(queue) -> list[str]:
 
 
 @pytest.mark.asyncio
-async def test_due_queue_introduces_and_persists_only_new_cards():
+async def test_loading_queues_introduces_new_cards_without_writing():
     repo = _repo()
-    assert _ids(await _service(repo).get_due_cards(SksTopic.NAVIGATION)) == ["due", "new"]
+    service = _service(repo)
+    assert _ids(await service.get_due_cards(SksTopic.NAVIGATION)) == ["due", "new"]
+    await service.get_practice_cards()
+    assert repo.saved == []
+
+
+@pytest.mark.asyncio
+async def test_first_review_creates_the_schedule_of_a_new_card():
+    repo = _repo()
+    reviewed = await _service(repo).review_card("new", Rating.GOOD)
+    assert reviewed.scheduling_info.due > NOW
     assert repo.saved == ["new"]
+    assert [log.card_id for log in repo.logs] == ["new"]
+
+
+@pytest.mark.asyncio
+async def test_unknown_card_is_rejected():
+    service = _service(_repo())
+    with pytest.raises(NotFoundError):
+        await service.review_card("missing", Rating.GOOD)
+    with pytest.raises(NotFoundError):
+        await service.evaluate_answer("missing", "Antwort")
+
+
+@pytest.mark.asyncio
+async def test_new_cards_are_limited_and_mixed_across_topics():
+    queue = await _service(InMemorySchedulingRepository(), limit=3).get_due_cards()
+    assert _ids(queue) == ["due", "weather", "later"]
 
 
 @pytest.mark.asyncio
