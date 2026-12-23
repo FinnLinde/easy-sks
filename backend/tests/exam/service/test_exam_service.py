@@ -72,6 +72,7 @@ def service(evaluator) -> ExamService:
         Card(
             card_id=f"card_{i:02}",
             front=CardContent(text=f"[image: sks_images/{i}.gif] Frage {i}"),
+            answer=CardContent(text=f"[image: sks_images/{i}.gif] Antwort {i}"),
             exam_sheets=[1],
         )
         for i in range(30)
@@ -89,6 +90,7 @@ async def test_parallel_grading_keeps_scores_with_their_questions(service, evalu
     result = await service.submit_session(session_id)
 
     assert [q.score for q in result.questions] == [float(i % 3) for i in range(30)]
+    assert result.questions[7].reference_answer == "[image: sks_images/7.gif] Antwort 7"
     assert result.total_score == 30.0
     assert not result.passed
     assert 1 < evaluator.peak <= MAX_PARALLEL_EVALUATIONS

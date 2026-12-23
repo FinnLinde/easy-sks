@@ -417,6 +417,15 @@ function ResultView<T, Q, R extends SimulatorResult>({
   );
 }
 
+export function ReferenceSolution({ children }: { children: ReactNode }) {
+  return (
+    <div className="mt-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3">
+      <p className="text-xs font-medium text-emerald-200">Musterlösung</p>
+      <div className="mt-1.5 text-sm leading-relaxed text-emerald-100">{children}</div>
+    </div>
+  );
+}
+
 export function ResultFeedback({ correct, feedback }: { correct: boolean; feedback: string }) {
   return (
     <div className="mt-3 flex items-center gap-2 text-sm">

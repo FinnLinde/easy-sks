@@ -517,6 +517,8 @@ export interface components {
             card_id: string;
             /** Question Text */
             question_text: string;
+            /** Reference Answer */
+            reference_answer: string;
             /** Reference Short Answer */
             reference_short_answer: string[];
             /** Student Answer */

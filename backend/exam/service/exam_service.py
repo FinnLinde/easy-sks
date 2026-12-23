@@ -243,6 +243,7 @@ class ExamService:
                     question_number=question.question_number,
                     card_id=question.card.card_id,
                     question_text=question.card.front.text,
+                    reference_answer=question.card.answer.text,
                     reference_short_answer=question.card.short_answer,
                     student_answer=answer.student_answer,
                     score=answer.score or 0.0,

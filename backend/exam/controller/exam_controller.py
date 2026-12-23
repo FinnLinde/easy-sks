@@ -69,6 +69,7 @@ class ExamQuestionResultOut(BaseModel):
     question_number: int
     card_id: str
     question_text: str
+    reference_answer: str
     reference_short_answer: list[str]
     student_answer: str
     score: float
@@ -277,6 +278,7 @@ def _result_to_out(result: ExamSessionResult) -> ExamResultOut:
                 question_number=question.question_number,
                 card_id=question.card_id,
                 question_text=question.question_text,
+                reference_answer=question.reference_answer,
                 reference_short_answer=question.reference_short_answer,
                 student_answer=question.student_answer,
                 score=question.score,

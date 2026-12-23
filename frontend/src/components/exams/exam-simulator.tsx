@@ -2,6 +2,7 @@
 
 import { AlertTriangle, FileText } from "lucide-react";
 import {
+  ReferenceSolution,
   ResultFeedback,
   Simulator,
   type SimulatorConfig,
@@ -92,6 +93,10 @@ const config: SimulatorConfig<ExamTemplate, ExamSession["questions"][number], Ex
         <p className="mt-1 whitespace-pre-wrap text-sm">
           {question.student_answer || "(Keine Antwort)"}
         </p>
+
+        <ReferenceSolution>
+          <CardText text={question.reference_answer} />
+        </ReferenceSolution>
 
         <ResultFeedback correct={question.is_correct} feedback={question.feedback} />
 

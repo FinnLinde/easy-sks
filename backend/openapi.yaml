@@ -829,6 +829,9 @@ components:
         question_text:
           type: string
           title: Question Text
+        reference_answer:
+          type: string
+          title: Reference Answer
         reference_short_answer:
           items:
             type: string
@@ -856,6 +859,7 @@ components:
       - question_number
       - card_id
       - question_text
+      - reference_answer
       - reference_short_answer
       - student_answer
       - score

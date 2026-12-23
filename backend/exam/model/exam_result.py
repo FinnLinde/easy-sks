@@ -21,6 +21,7 @@ class ExamQuestionResult:
     question_number: int
     card_id: str
     question_text: str
+    reference_answer: str
     reference_short_answer: list[str]
     student_answer: str
     score: float

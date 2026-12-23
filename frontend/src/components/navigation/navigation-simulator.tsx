@@ -3,6 +3,7 @@
 import { Compass, Info } from "lucide-react";
 import Markdown from "react-markdown";
 import {
+  ReferenceSolution,
   ResultFeedback,
   Simulator,
   type SimulatorConfig,
@@ -136,12 +137,11 @@ const config: SimulatorConfig<
           </p>
         </div>
 
-        <div className="mt-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3">
-          <p className="text-xs font-medium text-emerald-200">Musterlösung</p>
-          <div className="mt-1.5 text-sm leading-relaxed text-emerald-100 [&_strong]:text-emerald-50 [&_ul]:mt-1 [&_ul]:list-disc [&_ul]:pl-4 [&_ol]:mt-1 [&_ol]:list-decimal [&_ol]:pl-4 [&_li]:mt-0.5 [&_p+p]:mt-2">
+        <ReferenceSolution>
+          <div className="[&_strong]:text-emerald-50 [&_ul]:mt-1 [&_ul]:list-disc [&_ul]:pl-4 [&_ol]:mt-1 [&_ol]:list-decimal [&_ol]:pl-4 [&_li]:mt-0.5 [&_p+p]:mt-2">
             <Markdown>{question.solution_text}</Markdown>
           </div>
-        </div>
+        </ReferenceSolution>
 
         <ResultFeedback correct={question.is_correct} feedback={question.feedback} />
       </div>
