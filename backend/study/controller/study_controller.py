@@ -7,6 +7,9 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
+from card.controller.card_schemas import CardOut
+from common.errors import DomainError
+from common.limits import AnswerText
 from scheduling.model.card_state import CardState
 from scheduling.model.rating import Rating
 from study.model.sks_topic import SksTopic
@@ -17,26 +20,6 @@ router = APIRouter(tags=["Study"])
 
 
 # -- Response / Request schemas --------------------------------------------
-
-
-class CardImageOut(BaseModel):
-    image_id: str
-    storage_key: str
-    alt_text: Optional[str] = None
-
-
-class CardContentOut(BaseModel):
-    text: str
-    images: list[CardImageOut]
-
-
-class CardOut(BaseModel):
-    card_id: str
-    front: CardContentOut
-    answer: CardContentOut
-    short_answer: list[str]
-    tags: list[str]
-    exam_sheets: list[int]
 
 
 class SchedulingInfoOut(BaseModel):
@@ -66,7 +49,7 @@ class ReviewIn(BaseModel):
 
 class EvaluateAnswerIn(BaseModel):
     card_id: str
-    user_answer: str
+    user_answer: AnswerText
 
 
 class EvaluateAnswerOut(BaseModel):
@@ -109,37 +92,9 @@ _STATE_NAMES: dict[CardState, str] = {
 
 
 def _study_card_to_out(sc: StudyCard) -> StudyCardOut:
-    card = sc.card
     info = sc.scheduling_info
     return StudyCardOut(
-        card=CardOut(
-            card_id=card.card_id,
-            front=CardContentOut(
-                text=card.front.text,
-                images=[
-                    CardImageOut(
-                        image_id=img.image_id,
-                        storage_key=img.storage_key,
-                        alt_text=img.alt_text,
-                    )
-                    for img in card.front.images
-                ],
-            ),
-            answer=CardContentOut(
-                text=card.answer.text,
-                images=[
-                    CardImageOut(
-                        image_id=img.image_id,
-                        storage_key=img.storage_key,
-                        alt_text=img.alt_text,
-                    )
-                    for img in card.answer.images
-                ],
-            ),
-            short_answer=card.short_answer,
-            tags=card.tags,
-            exam_sheets=card.exam_sheets,
-        ),
+        card=CardOut.from_domain(sc.card),
         scheduling_info=SchedulingInfoOut(
             state=_STATE_NAMES[info.state],
             stability=info.stability,
@@ -150,6 +105,15 @@ def _study_card_to_out(sc: StudyCard) -> StudyCardOut:
             last_review=info.last_review.isoformat() if info.last_review else None,
         ),
     )
+
+
+def _parse_topic(value: str | None) -> SksTopic | None:
+    if value is None:
+        return None
+    try:
+        return SksTopic(value)
+    except ValueError as exc:
+        raise DomainError(f"Unknown topic: {value}") from exc
 
 
 # -- Dependency injection placeholder -------------------------------------
@@ -175,14 +139,7 @@ async def get_due_cards(
     topic: Optional[str] = None,
     study_service: StudyService = Depends(get_study_service),
 ) -> list[StudyCardOut]:
-    sks_topic: SksTopic | None = None
-    if topic is not None:
-        try:
-            sks_topic = SksTopic(topic)
-        except ValueError:
-            raise HTTPException(status_code=400, detail=f"Unknown topic: {topic}")
-
-    due = await study_service.get_due_cards(topic=sks_topic)
+    due = await study_service.get_due_cards(topic=_parse_topic(topic))
     return [_study_card_to_out(sc) for sc in due]
 
 
@@ -191,14 +148,7 @@ async def get_practice_cards(
     topic: Optional[str] = None,
     study_service: StudyService = Depends(get_study_service),
 ) -> list[StudyCardOut]:
-    sks_topic: SksTopic | None = None
-    if topic is not None:
-        try:
-            sks_topic = SksTopic(topic)
-        except ValueError:
-            raise HTTPException(status_code=400, detail=f"Unknown topic: {topic}")
-
-    cards = await study_service.get_practice_cards(topic=sks_topic)
+    cards = await study_service.get_practice_cards(topic=_parse_topic(topic))
     return [_study_card_to_out(sc) for sc in cards]
 
 
@@ -209,14 +159,10 @@ async def review_card(
 ) -> StudyCardOut:
     try:
         rating = Rating(body.rating)
-    except ValueError:
-        raise HTTPException(status_code=400, detail=f"Invalid rating: {body.rating}")
-
-    try:
-        result = await study_service.review_card(card_id=body.card_id, rating=rating)
     except ValueError as exc:
-        raise HTTPException(status_code=404, detail=str(exc))
+        raise DomainError(f"Invalid rating: {body.rating}") from exc
 
+    result = await study_service.review_card(card_id=body.card_id, rating=rating)
     return _study_card_to_out(result)
 
 
@@ -230,10 +176,8 @@ async def evaluate_answer(
             card_id=body.card_id,
             user_answer=body.user_answer,
         )
-    except ValueError as exc:
-        raise HTTPException(status_code=404, detail=str(exc))
     except RuntimeError as exc:
-        raise HTTPException(status_code=503, detail=str(exc))
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
     return EvaluateAnswerOut(
         card_id=evaluation.card_id,

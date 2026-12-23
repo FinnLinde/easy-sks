@@ -2909,7 +2909,7 @@
         "solution": {
           "full_text": "•\n– Beginn des Fahrwassers „Elbe“ bzw. seewärtige Grenze der Seeschiffahrtsstraße „Elbe“\n\n– Ende des VTG „Elbe Approach“\n\n[beides muss genannt sein]",
           "key_answers": [],
-          "solution_markdown": "- Beginn des Fahrwassers **„Elbe“** bzw. seewärtige Grenze der Seeschiffahrtsstraße **„Elbe“**\n- Ende des VTG **„Elbe Approach“**"
+          "solution_markdown": "- Beginn des Fahrwassers **„Elbe“** bzw. seewärtige Grenze der Seeschiffahrtsstraße **„Elbe“**\n- Ende des VTG **„Elbe Approach“**\n\n[beides muss genannt sein]"
         }
       },
       {
@@ -3008,7 +3008,7 @@
         "solution": {
           "full_text": "•\nBei Tage\n\nAussehen:\nroter runder Turm mit weißer Laterne mit rotem Dach,\n\noben ausragendes Geschoss.\n\nHöhe Feuerträger:\n24 m\n\nSichtweite:\nSichtweitenmessgerät (SMG, Fog detector light)\n•\nBei Nacht\n\nKennung:\nUnterbrochenes Feuer bzw. Group Occulting mit Gruppen\n\nvon 3 Unterbrechungen mit Sektoren weiß, rot und grün;\n\nWiederkehr:\n12 s\n\nNenntragweite:\nweiß 21 sm, rot 17 sm, grün 16 sm\n\nFeuerhöhe über\n\nmittlerem Hochwasser:\n21 m",
           "key_answers": [],
-          "solution_markdown": "- **Aussehen:** roter runder Turm mit weißer Laterne mit rotem Dach, oben ausragendes Geschoss.\n- **Höhe Feuerträger:** **24 m**\n- **Sichtweite:** Sichtweitenmessgerät (SMG, Fog detector light)\n\n- **Kennung (bei Nacht):** Unterbrochenes Feuer bzw. Group Occulting mit Gruppen von 3 Unterbrechungen mit Sektoren weiß, rot und grün\n- **Wiederkehr:** **12 s**\n- **Nenntragweite:**\n  - weiß: **21 sm**\n  - rot: **17 sm**\n  - grün: **16 sm**\n- **Feuerhöhe über mittlerem Hochwasser:** **21 m**"
+          "solution_markdown": "- **Aussehen (bei Tage):** roter runder Turm mit weißer Laterne mit rotem Dach, oben ausragendes Geschoss.\n- **Höhe Feuerträger:** **24 m**\n- **Sichtweite:** Sichtweitenmessgerät (SMG, Fog detector light)\n\n- **Kennung (bei Nacht):** Unterbrochenes Feuer bzw. Group Occulting mit Gruppen von 3 Unterbrechungen mit Sektoren weiß, rot und grün\n- **Wiederkehr:** **12 s**\n- **Nenntragweite:**\n  - weiß: **21 sm**\n  - rot: **17 sm**\n  - grün: **16 sm**\n- **Feuerhöhe über mittlerem Hochwasser:** **21 m**"
         }
       },
       {

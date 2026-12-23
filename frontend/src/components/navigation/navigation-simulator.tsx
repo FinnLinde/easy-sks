@@ -42,7 +42,7 @@ export function NavigationSimulator() {
   const [loadingResult, setLoadingResult] = useState(false);
   const [result, setResult] = useState<NavigationResult | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [tick, setTick] = useState(Date.now());
+  const [tick, setTick] = useState(() => Date.now());
 
   const loadSetup = useCallback(async () => {
     setLoadingSetup(true);
@@ -543,6 +543,11 @@ export function NavigationSimulator() {
                   bestanden gewertet.
                 </div>
               ) : null}
+
+              <p className="text-xs text-muted-foreground">
+                Die Bewertung wurde automatisch erstellt (KI oder Stichwortabgleich) und
+                kann falsch sein. Maßgeblich ist die amtliche Musterlösung.
+              </p>
 
               <div className="space-y-3">
                 {result.questions.map((question) => (

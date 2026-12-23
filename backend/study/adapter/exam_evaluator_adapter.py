@@ -8,6 +8,8 @@ from study.service.answer_evaluator_port import (
     StudyAnswerEvaluationRequest,
 )
 
+STUDY_SCORE_STEP = 0.5
+
 
 class ExamBackedStudyAnswerEvaluator:
     """Bridge between StudyAnswerEvaluatorPort and ExamEvaluatorPort."""
@@ -26,6 +28,7 @@ class ExamBackedStudyAnswerEvaluator:
                 reference_answer=request.reference_answer,
                 student_answer=request.user_answer,
                 max_score=request.max_points,
+                score_step=STUDY_SCORE_STEP,
             )
         )
 

@@ -11,6 +11,7 @@ alwaysApply: false
     - `<domain>/service`: Application/business logic services.
     - `<domain>/controller`: API route handlers/controllers.
     - `<domain>/db`: Persistence and database adapters.
+    - `<domain>/adapter`: Other port implementations, e.g. AI providers.
     - `<domain>/mapper`: Mapping between models, DTOs, and persistence objects.
 - Test structure should mirror the main domain-driven structure for clarity and coverage.
 - Use Ports and Adapters (Hexagonal architecture) for all dependencies crossing domain boundaries:

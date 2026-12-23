@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { BookOpen, ClipboardCheck, Compass, LayoutDashboard, Settings } from "lucide-react";
+import { BookOpen, ClipboardCheck, Compass, LayoutDashboard, Scale, Settings } from "lucide-react";
 
 export const navItems = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
@@ -7,6 +7,7 @@ export const navItems = [
   { href: "/exams", label: "Prüfung", icon: ClipboardCheck },
   { href: "/navigation", label: "Navigation", icon: Compass },
   { href: "/settings", label: "Settings", icon: Settings },
+  { href: "/legal", label: "Rechtliches", icon: Scale },
 ] as const satisfies readonly {
   href: string;
   label: string;

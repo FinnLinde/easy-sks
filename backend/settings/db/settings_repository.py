@@ -29,11 +29,7 @@ class SettingsRepository:
 
     async def get(self) -> AppSettings:
         row = await self._session.get(AppSettingsRow, SETTINGS_ROW_ID)
-        if row is None:
-            row = AppSettingsRow(id=SETTINGS_ROW_ID)
-            self._session.add(row)
-            await self._session.flush()
-        return _row_to_domain(row)
+        return _row_to_domain(row) if row is not None else AppSettings()
 
     async def upsert(self, settings: AppSettings) -> AppSettings:
         row = await self._session.get(AppSettingsRow, SETTINGS_ROW_ID)

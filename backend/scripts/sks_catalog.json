@@ -1077,9 +1077,9 @@
   {
     "topic": "navigation",
     "question_number": 70,
-    "question": "Wie stehen Sonne und Mond winkelmäßig zur Erde bei Springzeit und bei Nippzeit (die Springverspätung soll hier unberücksichtigt bleiben)? einer",
+    "question": "Wie stehen Sonne und Mond winkelmäßig zur Erde bei Springzeit und bei Nippzeit (die Springverspätung soll hier unberücksichtigt bleiben)?",
     "question_images": [],
-    "answer": "Bei Springzeit befinden sich Mond und Sonne in Ebene mit der Erde, bei Nippzeit stehen die Verbindungslinien Erde/Sonne und Erde/Mond im rechten Winkel zueinander.",
+    "answer": "Bei Springzeit befinden sich Mond und Sonne in einer Ebene mit der Erde, bei Nippzeit stehen die Verbindungslinien Erde/Sonne und Erde/Mond im rechten Winkel zueinander.",
     "answer_images": [],
     "short_answer": [
       "Springzeit: Mond und Sonne in Ebene mit der Erde.",

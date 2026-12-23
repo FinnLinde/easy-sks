@@ -13,7 +13,7 @@ The app is designed to run **locally**: clone the repo, start a single
 Prerequisites: Docker and Docker Compose.
 
 ```bash
-git clone https://github.com/<your-fork>/easy-sks.git
+git clone https://github.com/FinnLinde/easy-sks.git
 cd easy-sks
 cp .env.example .env
 docker compose up --build
@@ -29,6 +29,14 @@ Then open <http://localhost:3000>. The first run will:
 The app works fully offline — no account, no login, no external services
 required.
 
+## Security
+
+Easy SKS has **no authentication** and is meant for a single user on their own
+machine. Docker Compose therefore binds all ports to `127.0.0.1`, and the API
+only accepts requests for the hosts in `APP_ALLOWED_HOSTS` and writes from the
+origins in `APP_CORS_ORIGINS`. Do not expose the app to the internet or an
+untrusted network.
+
 ## Enabling AI features
 
 By default Easy SKS evaluates answers with a built-in heuristic. If you supply
@@ -36,9 +44,9 @@ an OpenAI API key on the in-app **Settings** page, the following features are
 upgraded to AI:
 
 - **Answer grading** during study and exam sessions (uses an OpenAI chat
-  model, default `gpt-4o-mini`).
+  model, default `gpt-6-luna`).
 - **Voice answers** — record an answer with your microphone and have it
-  transcribed (default `gpt-4o-mini-transcribe`).
+  transcribed (default `gpt-transcribe`).
 
 To enable:
 
@@ -46,13 +54,25 @@ To enable:
 2. In the app, open **Settings** in the sidebar.
 3. Toggle *KI-Funktionen aktivieren*, paste your key, hit **Speichern**.
 
-The key is stored in your local Postgres `app_settings` table; changes take
-effect immediately, no restart needed. To turn AI off again, untoggle the
-switch or click *Key entfernen*.
+The key is stored **in plain text** in your local Postgres `app_settings` table
+and is never returned by the API. Use a dedicated key with a spending limit.
+Changes take effect immediately, no restart needed. To turn AI off again,
+untoggle the switch or click *Key entfernen*.
+
+Custom chat models must support the Responses API with Structured Outputs.
+Custom transcription models must accept the `languages` parameter.
+
+### Privacy
+
+Without AI, all data stays in your local database. With AI enabled, the question,
+the reference answer, your answer and your voice recordings are sent to OpenAI
+using your own key. Requests are sent with `store: false`; see
+[OpenAI's data controls](https://developers.openai.com/api/docs/guides/your-data)
+for retention. Do not enter personal data into answers.
 
 ## Local development (without Docker)
 
-You'll need Python 3.12+, Node.js 20+, and a running Postgres reachable at
+You'll need Python 3.12+, Node.js 24+, and a running Postgres reachable at
 `postgresql://easy_sks:easy_sks@localhost:5432/easy_sks` (the easiest way is
 `docker compose up db`).
 
@@ -62,7 +82,7 @@ You'll need Python 3.12+, Node.js 20+, and a running Postgres reachable at
 cd backend
 python -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 alembic upgrade head
 python -m scripts.seed --if-empty
 uvicorn main:app --reload
@@ -103,8 +123,10 @@ easy-sks/
 │   ├── scheduling/      FSRS scheduling layer
 │   ├── exam/            Full exam simulation
 │   ├── navigation/      Navigation-task practice
-│   ├── transcription/   OpenAI Whisper transcription
+│   ├── transcription/   OpenAI speech-to-text
 │   ├── settings/        DB-backed AI settings
+│   ├── ai/              Shared OpenAI client
+│   ├── common/          Domain errors, limits, HTTP guards
 │   ├── alembic/         Migrations
 │   ├── scripts/seed.py  Seed script + bundled catalogues
 │   └── tests/           Pytest suite
@@ -130,12 +152,16 @@ regenerate it from the running app and run `npm run generate-api` in
 
 ## Disclaimer
 
-Easy SKS is an unofficial study aid. The card catalogue is community-sourced
-and the AI/heuristic grading may be wrong. Always verify against the
-official SKS materials and your training instructor before relying on any
+Easy SKS is an unofficial study aid and is not affiliated with any authority or
+association. The exam content is taken from the official catalogue on
+[www.elwis.de](https://www.elwis.de), but may be outdated, and the AI/heuristic
+grading may be wrong. Always verify against the current official SKS materials and your training instructor before relying on any
 answer for the actual certification exam. The software is provided as-is
 under the MIT License — no warranty, no liability.
 
 ## License
 
-[MIT](LICENSE) © Finn Linde
+Source code: [MIT](LICENSE) © Finn Linde
+
+The official exam questions, solutions and images are **not** covered by the MIT
+License. See [NOTICE.md](NOTICE.md) for sources and terms of use.

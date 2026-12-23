@@ -5,20 +5,17 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
+from card.controller.card_schemas import CardImageOut
+from common.limits import AnswerText
+from exam.model.exam_result import ExamSessionResult
 from exam.model.exam_session import ExamSessionDetails
 from exam.model.exam_template import ExamTemplate
 from exam.service.exam_service import ExamService
 
 router = APIRouter(tags=["Exams"])
-
-
-class CardImageOut(BaseModel):
-    image_id: str
-    storage_key: str
-    alt_text: Optional[str] = None
 
 
 class ExamTemplateOut(BaseModel):
@@ -57,7 +54,7 @@ class StartExamSessionIn(BaseModel):
 
 
 class SaveAnswerIn(BaseModel):
-    student_answer: str = ""
+    student_answer: AnswerText = ""
 
 
 class SaveAnswerOut(BaseModel):
@@ -130,13 +127,10 @@ async def start_exam_session(
     body: StartExamSessionIn,
     exam_service: ExamService = Depends(get_exam_service),
 ) -> ExamSessionOut:
-    try:
-        details = await exam_service.start_session(
-            sheet_number=body.sheet_number,
-            time_limit_minutes=body.time_limit_minutes,
-        )
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
+    details = await exam_service.start_session(
+        sheet_number=body.sheet_number,
+        time_limit_minutes=body.time_limit_minutes,
+    )
 
     return _details_to_out(details)
 
@@ -167,10 +161,7 @@ async def get_exam_session(
     session_id: str,
     exam_service: ExamService = Depends(get_exam_service),
 ) -> ExamSessionOut:
-    try:
-        details = await exam_service.get_session_details(session_id=session_id)
-    except ValueError as exc:
-        raise _error_for_service_exception(exc)
+    details = await exam_service.get_session_details(session_id=session_id)
 
     return _details_to_out(details)
 
@@ -182,14 +173,11 @@ async def save_exam_answer(
     body: SaveAnswerIn,
     exam_service: ExamService = Depends(get_exam_service),
 ) -> SaveAnswerOut:
-    try:
-        answer = await exam_service.save_answer(
-            session_id=session_id,
-            card_id=card_id,
-            student_answer=body.student_answer,
-        )
-    except ValueError as exc:
-        raise _error_for_service_exception(exc)
+    answer = await exam_service.save_answer(
+        session_id=session_id,
+        card_id=card_id,
+        student_answer=body.student_answer,
+    )
 
     return SaveAnswerOut(
         session_id=answer.session_id,
@@ -205,10 +193,7 @@ async def submit_exam_session(
     session_id: str,
     exam_service: ExamService = Depends(get_exam_service),
 ) -> ExamResultOut:
-    try:
-        result = await exam_service.submit_session(session_id=session_id)
-    except ValueError as exc:
-        raise _error_for_service_exception(exc)
+    result = await exam_service.submit_session(session_id=session_id)
 
     return _result_to_out(result)
 
@@ -218,10 +203,7 @@ async def get_exam_result(
     session_id: str,
     exam_service: ExamService = Depends(get_exam_service),
 ) -> ExamResultOut:
-    try:
-        result = await exam_service.get_result(session_id=session_id)
-    except ValueError as exc:
-        raise _error_for_service_exception(exc)
+    result = await exam_service.get_result(session_id=session_id)
 
     return _result_to_out(result)
 
@@ -262,11 +244,7 @@ def _details_to_out(details: ExamSessionDetails) -> ExamSessionOut:
                 card_id=question.card.card_id,
                 question_text=question.card.front.text,
                 question_images=[
-                    CardImageOut(
-                        image_id=image.image_id,
-                        storage_key=image.storage_key,
-                        alt_text=image.alt_text,
-                    )
+                    CardImageOut.from_domain(image)
                     for image in question.card.front.images
                 ],
                 student_answer=question.answer.student_answer,
@@ -281,7 +259,7 @@ def _details_to_out(details: ExamSessionDetails) -> ExamSessionOut:
     )
 
 
-def _result_to_out(result) -> ExamResultOut:
+def _result_to_out(result: ExamSessionResult) -> ExamResultOut:
     return ExamResultOut(
         session_id=result.session_id,
         sheet_number=result.sheet_number,
@@ -309,9 +287,3 @@ def _result_to_out(result) -> ExamResultOut:
             for question in result.questions
         ],
     )
-
-
-def _error_for_service_exception(exc: ValueError) -> HTTPException:
-    message = str(exc)
-    status_code = 404 if "not found" in message else 400
-    return HTTPException(status_code=status_code, detail=message)

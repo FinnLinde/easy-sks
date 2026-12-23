@@ -1,31 +1,17 @@
-import { API_BASE_URL } from "@/services/api/client";
+import { apiClient } from "@/services/api/client";
+import type { components } from "@/services/api/schema";
 
-export type AppSettings = {
-  ai_enabled: boolean;
-  openai_api_key_set: boolean;
-  openai_chat_model: string;
-  openai_transcription_model: string;
-};
-
-export type AppSettingsUpdate = {
-  ai_enabled?: boolean;
-  openai_api_key?: string | null;
-  openai_chat_model?: string;
-  openai_transcription_model?: string;
-};
+export type AppSettings = components["schemas"]["SettingsOut"];
+export type AppSettingsUpdate = components["schemas"]["SettingsIn"];
 
 export async function getSettings(): Promise<AppSettings> {
-  const response = await fetch(`${API_BASE_URL}/settings`);
-  if (!response.ok) throw new Error("Failed to load settings");
-  return (await response.json()) as AppSettings;
+  const { data, error } = await apiClient.GET("/settings");
+  if (error || !data) throw new Error("Failed to load settings");
+  return data;
 }
 
 export async function updateSettings(body: AppSettingsUpdate): Promise<AppSettings> {
-  const response = await fetch(`${API_BASE_URL}/settings`, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  if (!response.ok) throw new Error("Failed to save settings");
-  return (await response.json()) as AppSettings;
+  const { data, error } = await apiClient.PUT("/settings", { body });
+  if (error || !data) throw new Error("Failed to save settings");
+  return data;
 }

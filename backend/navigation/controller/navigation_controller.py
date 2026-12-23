@@ -5,9 +5,12 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
+from common.limits import AnswerText
+from navigation.model.navigation_result import NavigationSessionResult
+from navigation.model.navigation_session import NavigationSessionDetails
 from navigation.service.navigation_service import NavigationService, NavigationTemplate
 
 router = APIRouter(tags=["Navigation"])
@@ -59,7 +62,7 @@ class StartNavigationSessionIn(BaseModel):
 
 
 class SaveNavigationAnswerIn(BaseModel):
-    student_answer: str = ""
+    student_answer: AnswerText = ""
 
 
 class SaveNavigationAnswerOut(BaseModel):
@@ -134,13 +137,10 @@ async def start_navigation_session(
     body: StartNavigationSessionIn,
     service: NavigationService = Depends(get_navigation_service),
 ) -> NavigationSessionOut:
-    try:
-        details = await service.start_session(
-            sheet_number=body.sheet_number,
-            time_limit_minutes=body.time_limit_minutes,
-        )
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
+    details = await service.start_session(
+        sheet_number=body.sheet_number,
+        time_limit_minutes=body.time_limit_minutes,
+    )
     return _details_to_out(details)
 
 
@@ -170,10 +170,7 @@ async def get_navigation_session(
     session_id: str,
     service: NavigationService = Depends(get_navigation_service),
 ) -> NavigationSessionOut:
-    try:
-        details = await service.get_session_details(session_id=session_id)
-    except ValueError as exc:
-        raise _error_for(exc)
+    details = await service.get_session_details(session_id=session_id)
     return _details_to_out(details)
 
 
@@ -187,14 +184,11 @@ async def save_navigation_answer(
     body: SaveNavigationAnswerIn,
     service: NavigationService = Depends(get_navigation_service),
 ) -> SaveNavigationAnswerOut:
-    try:
-        answer = await service.save_answer(
-            session_id=session_id,
-            task_id=task_id,
-            student_answer=body.student_answer,
-        )
-    except ValueError as exc:
-        raise _error_for(exc)
+    answer = await service.save_answer(
+        session_id=session_id,
+        task_id=task_id,
+        student_answer=body.student_answer,
+    )
     return SaveNavigationAnswerOut(
         session_id=answer.session_id,
         task_id=answer.task_id,
@@ -212,10 +206,7 @@ async def submit_navigation_session(
     session_id: str,
     service: NavigationService = Depends(get_navigation_service),
 ) -> NavigationResultOut:
-    try:
-        result = await service.submit_session(session_id=session_id)
-    except ValueError as exc:
-        raise _error_for(exc)
+    result = await service.submit_session(session_id=session_id)
     return _result_to_out(result)
 
 
@@ -227,10 +218,7 @@ async def get_navigation_result(
     session_id: str,
     service: NavigationService = Depends(get_navigation_service),
 ) -> NavigationResultOut:
-    try:
-        result = await service.get_result(session_id=session_id)
-    except ValueError as exc:
-        raise _error_for(exc)
+    result = await service.get_result(session_id=session_id)
     return _result_to_out(result)
 
 
@@ -247,7 +235,7 @@ def _template_to_out(t: NavigationTemplate) -> NavigationTemplateOut:
     )
 
 
-def _details_to_out(details) -> NavigationSessionOut:
+def _details_to_out(details: NavigationSessionDetails) -> NavigationSessionOut:
     session = details.session
     now = datetime.now(timezone.utc)
     deadline = session.deadline_at
@@ -285,7 +273,7 @@ def _details_to_out(details) -> NavigationSessionOut:
     )
 
 
-def _result_to_out(result) -> NavigationResultOut:
+def _result_to_out(result: NavigationSessionResult) -> NavigationResultOut:
     return NavigationResultOut(
         session_id=result.session_id,
         sheet_number=result.sheet_number,
@@ -315,9 +303,3 @@ def _result_to_out(result) -> NavigationResultOut:
             for q in result.questions
         ],
     )
-
-
-def _error_for(exc: ValueError) -> HTTPException:
-    message = str(exc)
-    status_code = 404 if "not found" in message else 400
-    return HTTPException(status_code=status_code, detail=message)

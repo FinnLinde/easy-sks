@@ -5,6 +5,10 @@ from __future__ import annotations
 from typing import Protocol
 
 
+class AudioTranscriptionFailedError(RuntimeError):
+    """The speech-to-text provider could not process the recording."""
+
+
 class AudioTranscriberPort(Protocol):
     """Abstracts the external speech-to-text provider."""
 
@@ -17,3 +21,4 @@ class AudioTranscriberPort(Protocol):
         language: str,
     ) -> str:
         """Return a transcript for the provided audio payload."""
+        ...

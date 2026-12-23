@@ -2,11 +2,17 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime, timezone
 
 from card.model.card import Card
+from common.errors import DomainError, NotFoundError
 from exam.model.exam_answer import ExamAnswer
-from exam.model.exam_result import ExamQuestionResult, ExamSessionResult
+from exam.model.exam_result import (
+    ExamEvaluation,
+    ExamQuestionResult,
+    ExamSessionResult,
+)
 from exam.model.exam_session import (
     ExamSession,
     ExamSessionDetails,
@@ -24,6 +30,7 @@ DEFAULT_PASS_SCORE_THRESHOLD = 39.0
 DEFAULT_QUESTION_MAX_SCORE = 2.0
 DEFAULT_QUESTION_COUNT = 30
 DEFAULT_MAX_SHEET_NUMBER = 15
+MAX_PARALLEL_EVALUATIONS = 10
 
 
 class ExamService:
@@ -84,11 +91,11 @@ class ExamService:
         time_limit_minutes: int | None = None,
     ) -> ExamSessionDetails:
         if sheet_number < 1 or sheet_number > self._max_sheet_number:
-            raise ValueError(f"Unsupported exam sheet: {sheet_number}")
+            raise DomainError(f"Unsupported exam sheet: {sheet_number}")
 
         cards = await self._get_cards_for_sheet(sheet_number)
         if len(cards) != self._question_count:
-            raise ValueError(
+            raise DomainError(
                 f"Exam sheet {sheet_number} has {len(cards)} questions; expected {self._question_count}"
             )
 
@@ -138,11 +145,10 @@ class ExamService:
     async def get_session_details(self, session_id: str) -> ExamSessionDetails:
         session = await self._exam_repo.get_session(session_id=session_id)
         if session is None:
-            raise ValueError(f"Exam session {session_id!r} not found")
+            raise NotFoundError(f"Exam session {session_id!r} not found")
 
         answers = await self._exam_repo.list_answers(session.id)
-        cards = await self._card_repo.list_all()
-        cards_by_id = {card.card_id: card for card in cards}
+        cards_by_id = await self._get_cards_by_id(answers)
 
         questions: list[ExamSessionQuestion] = []
         for answer in answers:
@@ -167,16 +173,16 @@ class ExamService:
     ) -> ExamAnswer:
         session = await self._exam_repo.get_session(session_id=session_id)
         if session is None:
-            raise ValueError(f"Exam session {session_id!r} not found")
+            raise NotFoundError(f"Exam session {session_id!r} not found")
         if session.status != ExamSessionStatus.IN_PROGRESS:
-            raise ValueError("Exam session is not editable")
+            raise DomainError("Exam session is not editable")
 
         answer = await self._exam_repo.get_answer(
             session_id=session_id,
             card_id=card_id,
         )
         if answer is None:
-            raise ValueError(f"Card {card_id!r} is not part of session {session_id!r}")
+            raise DomainError(f"Card {card_id!r} is not part of session {session_id!r}")
 
         answer.student_answer = student_answer
         answer.answered_at = datetime.now(timezone.utc)
@@ -187,7 +193,7 @@ class ExamService:
     async def submit_session(self, session_id: str) -> ExamSessionResult:
         session = await self._exam_repo.get_session(session_id=session_id)
         if session is None:
-            raise ValueError(f"Exam session {session_id!r} not found")
+            raise NotFoundError(f"Exam session {session_id!r} not found")
 
         if session.status == ExamSessionStatus.EVALUATED:
             return await self.get_result(session_id=session_id)
@@ -200,30 +206,18 @@ class ExamService:
             await self._exam_repo.save_session(session)
 
         answers = await self._exam_repo.list_answers(session.id)
+        cards_by_id = await self._get_cards_by_id(answers)
+        gradable = [answer for answer in answers if answer.card_id in cards_by_id]
+        evaluations = await self._evaluate_answers(gradable, cards_by_id)
+
         total_score = 0.0
-
-        for answer in answers:
-            card = await self._card_repo.get_by_id(answer.card_id)
-            if card is None:
-                continue
-
-            evaluation = await self._evaluator.evaluate(
-                ExamEvaluationRequest(
-                    question_text=card.front.text,
-                    short_answer=card.short_answer,
-                    reference_answer=card.answer.text,
-                    student_answer=answer.student_answer,
-                    max_score=self._question_max_score,
-                )
-            )
-
+        for answer, evaluation in zip(gradable, evaluations, strict=True):
             score = max(0.0, min(self._question_max_score, evaluation.score))
             answer.score = float(round(score))
             answer.is_correct = evaluation.is_correct
             answer.feedback = evaluation.feedback
             answer.errors = evaluation.errors
             total_score += answer.score
-
             await self._exam_repo.save_answer(answer)
 
         max_score = len(answers) * self._question_max_score
@@ -239,7 +233,7 @@ class ExamService:
         details = await self.get_session_details(session_id=session_id)
         session = details.session
         if session.status != ExamSessionStatus.EVALUATED:
-            raise ValueError("Exam result is not available yet")
+            raise DomainError("Exam result is not available yet")
 
         questions: list[ExamQuestionResult] = []
         for question in details.questions:
@@ -272,6 +266,32 @@ class ExamService:
             pass_score_threshold=self._pass_score_threshold,
             questions=questions,
         )
+
+    async def _evaluate_answers(
+        self,
+        answers: list[ExamAnswer],
+        cards_by_id: dict[str, Card],
+    ) -> list[ExamEvaluation]:
+        semaphore = asyncio.Semaphore(MAX_PARALLEL_EVALUATIONS)
+
+        async def evaluate(answer: ExamAnswer) -> ExamEvaluation:
+            card = cards_by_id[answer.card_id]
+            async with semaphore:
+                return await self._evaluator.evaluate(
+                    ExamEvaluationRequest(
+                        question_text=card.front.plain_text,
+                        short_answer=card.short_answer,
+                        reference_answer=card.answer.plain_text,
+                        student_answer=answer.student_answer,
+                        max_score=self._question_max_score,
+                    )
+                )
+
+        return await asyncio.gather(*(evaluate(answer) for answer in answers))
+
+    async def _get_cards_by_id(self, answers: list[ExamAnswer]) -> dict[str, Card]:
+        cards = await self._card_repo.get_by_ids([answer.card_id for answer in answers])
+        return {card.card_id: card for card in cards}
 
     async def _get_cards_for_sheet(self, sheet_number: int) -> list[Card]:
         cards = await self._card_repo.list_all()

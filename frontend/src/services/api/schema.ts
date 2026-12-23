@@ -436,6 +436,19 @@ export interface components {
             /** Alt Text */
             alt_text?: string | null;
         };
+        /** CardOut */
+        CardOut: {
+            /** Card Id */
+            card_id: string;
+            front: components["schemas"]["CardContentOut"];
+            answer: components["schemas"]["CardContentOut"];
+            /** Short Answer */
+            short_answer: string[];
+            /** Tags */
+            tags: string[];
+            /** Exam Sheets */
+            exam_sheets: number[];
+        };
         /** DashboardSummaryOut */
         DashboardSummaryOut: {
             /** Due Now */
@@ -844,7 +857,7 @@ export interface components {
         };
         /** StudyCardOut */
         StudyCardOut: {
-            card: components["schemas"]["study__controller__study_controller__CardOut"];
+            card: components["schemas"]["CardOut"];
             scheduling_info: components["schemas"]["SchedulingInfoOut"];
         };
         /** SubQuestionOut */
@@ -869,32 +882,10 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
-        };
-        /** CardOut */
-        card__controller__card_controller__CardOut: {
-            /** Card Id */
-            card_id: string;
-            front: components["schemas"]["CardContentOut"];
-            answer: components["schemas"]["CardContentOut"];
-            /** Short Answer */
-            short_answer: string[];
-            /** Tags */
-            tags: string[];
-            /** Exam Sheets */
-            exam_sheets: number[];
-        };
-        /** CardOut */
-        study__controller__study_controller__CardOut: {
-            /** Card Id */
-            card_id: string;
-            front: components["schemas"]["CardContentOut"];
-            answer: components["schemas"]["CardContentOut"];
-            /** Short Answer */
-            short_answer: string[];
-            /** Tags */
-            tags: string[];
-            /** Exam Sheets */
-            exam_sheets: number[];
+            /** Input */
+            input?: unknown;
+            /** Context */
+            ctx?: Record<string, never>;
         };
     };
     responses: never;
@@ -1090,7 +1081,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["card__controller__card_controller__CardOut"];
+                    "application/json": components["schemas"]["CardOut"];
                 };
             };
             /** @description Validation Error */

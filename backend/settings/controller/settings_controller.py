@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from typing import Annotated
+
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel
+from pydantic import BaseModel, StringConstraints
 
 from settings.model.app_settings import AppSettings
 from settings.service.settings_service import SettingsService
@@ -18,6 +20,18 @@ class SettingsOut(BaseModel):
     openai_transcription_model: str
 
 
+ApiKey = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, max_length=512, pattern=r"^[\x21-\x7e]*$"),
+]
+ModelName = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True, max_length=128, pattern=r"^[A-Za-z0-9._:/-]*$"
+    ),
+]
+
+
 class SettingsIn(BaseModel):
     """Request body for `PUT /settings`.
 
@@ -26,9 +40,9 @@ class SettingsIn(BaseModel):
     """
 
     ai_enabled: bool | None = None
-    openai_api_key: str | None = None
-    openai_chat_model: str | None = None
-    openai_transcription_model: str | None = None
+    openai_api_key: ApiKey | None = None
+    openai_chat_model: ModelName | None = None
+    openai_transcription_model: ModelName | None = None
 
 
 def _to_out(settings: AppSettings) -> SettingsOut:
@@ -56,24 +70,11 @@ async def update_settings(
     body: SettingsIn,
     service: SettingsService = Depends(get_settings_service),
 ) -> SettingsOut:
-    fields_provided = body.model_fields_set
-
-    if "openai_api_key" in fields_provided:
-        raw_key = body.openai_api_key
-        if raw_key is None or raw_key == "":
-            api_key_arg: str | None = None
-            clear_key = True
-        else:
-            api_key_arg = raw_key
-            clear_key = False
-    else:
-        api_key_arg = None
-        clear_key = False
-
+    key_provided = "openai_api_key" in body.model_fields_set
     updated = await service.update(
         ai_enabled=body.ai_enabled,
-        openai_api_key=api_key_arg,
-        clear_openai_api_key=clear_key,
+        openai_api_key=body.openai_api_key or None,
+        clear_openai_api_key=key_provided and not body.openai_api_key,
         openai_chat_model=body.openai_chat_model,
         openai_transcription_model=body.openai_transcription_model,
     )

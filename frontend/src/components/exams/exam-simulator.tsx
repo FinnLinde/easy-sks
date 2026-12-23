@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertTriangle, CheckCircle2, Clock3, FileText, Loader2, XCircle } from "lucide-react";
 import { SpeechAnswerInput } from "@/components/speech/speech-answer-input";
+import { CardText } from "@/components/study/card-text";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -42,7 +43,7 @@ export function ExamSimulator() {
   const [loadingResult, setLoadingResult] = useState(false);
   const [result, setResult] = useState<ExamResult | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [tick, setTick] = useState(Date.now());
+  const [tick, setTick] = useState(() => Date.now());
 
   const loadSetup = useCallback(async () => {
     setLoadingSetup(true);
@@ -422,9 +423,10 @@ export function ExamSimulator() {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="rounded-lg border border-white/10 bg-background/40 p-4 text-sm leading-relaxed">
-                {currentQuestion.question_text}
-              </div>
+              <CardText
+                text={currentQuestion.question_text}
+                className="rounded-lg border border-white/10 bg-background/40 p-4 text-sm leading-relaxed"
+              />
 
               <SpeechAnswerInput
                 value={answersByCard[currentQuestion.card_id] ?? ""}
@@ -503,13 +505,19 @@ export function ExamSimulator() {
                 </div>
               ) : null}
 
+              <p className="text-xs text-muted-foreground">
+                Die Bewertung wurde automatisch erstellt (KI oder Stichwortabgleich) und
+                kann falsch sein. Maßgeblich ist die amtliche Musterlösung.
+              </p>
+
               <div className="space-y-3">
                 {result.questions.map((question) => (
                   <div key={question.card_id} className="rounded-lg border border-white/10 bg-background/40 p-4">
                     <div className="mb-2 flex items-start justify-between gap-3">
-                      <p className="text-sm font-medium">
-                        Frage {question.question_number}: {question.question_text}
-                      </p>
+                      <div className="text-sm font-medium">
+                        <p>Frage {question.question_number}</p>
+                        <CardText text={question.question_text} className="mt-1" />
+                      </div>
                       <span className="text-sm font-semibold">
                         {question.score} / 2
                       </span>

@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
+from common.errors import DomainError, NotFoundError
 from navigation.model.navigation_answer import NavigationAnswer
 from navigation.model.navigation_result import NavigationQuestionResult, NavigationSessionResult
 from navigation.model.navigation_session import (
@@ -14,13 +16,18 @@ from navigation.model.navigation_session import (
     NavigationSessionQuestion,
     NavigationSessionStatus,
 )
-from navigation.service.navigation_evaluator_port import NavigationEvaluationRequest, NavigationEvaluatorPort
+from navigation.model.navigation_task import NavigationTask
+from navigation.service.navigation_evaluator_port import (
+    NavigationEvaluation,
+    NavigationEvaluationRequest,
+    NavigationEvaluatorPort,
+)
 from navigation.service.navigation_repository_port import NavigationRepositoryPort
 
 DEFAULT_TIME_LIMIT_MINUTES = 90
 POINTS_PER_SHEET = 30
 DEFAULT_PASS_THRESHOLD = 21.0
-TOTAL_SHEETS = 10
+MAX_PARALLEL_EVALUATIONS = 10
 
 
 @dataclass(frozen=True)
@@ -51,16 +58,15 @@ class NavigationService:
 
     async def list_templates(self) -> list[NavigationTemplate]:
         counts = await self._repo.count_tasks_per_sheet()
-        sheets = await self._repo.get_distinct_sheet_numbers()
         return [
             NavigationTemplate(
                 sheet_number=s,
                 display_name=f"Navigationsaufgabe {s:02d}",
-                task_count=counts.get(s, 0),
+                task_count=task_count,
                 total_points=POINTS_PER_SHEET,
                 time_limit_minutes=self._default_time_limit_minutes,
             )
-            for s in sheets
+            for s, task_count in sorted(counts.items())
         ]
 
     async def start_session(
@@ -70,7 +76,7 @@ class NavigationService:
     ) -> NavigationSessionDetails:
         tasks = await self._repo.list_tasks_for_sheet(sheet_number)
         if not tasks:
-            raise ValueError(f"Navigation sheet {sheet_number} has no tasks")
+            raise DomainError(f"Navigation sheet {sheet_number} has no tasks")
 
         session = NavigationSession(
             sheet_number=sheet_number,
@@ -101,7 +107,7 @@ class NavigationService:
     async def get_session_details(self, session_id: str) -> NavigationSessionDetails:
         session = await self._repo.get_session(session_id=session_id)
         if session is None:
-            raise ValueError(f"Navigation session {session_id!r} not found")
+            raise NotFoundError(f"Navigation session {session_id!r} not found")
 
         answers = await self._repo.list_answers(session.id)
         tasks = await self._repo.list_tasks_for_sheet(session.sheet_number)
@@ -146,13 +152,13 @@ class NavigationService:
     ) -> NavigationAnswer:
         session = await self._repo.get_session(session_id=session_id)
         if session is None:
-            raise ValueError(f"Navigation session {session_id!r} not found")
+            raise NotFoundError(f"Navigation session {session_id!r} not found")
         if session.status != NavigationSessionStatus.IN_PROGRESS:
-            raise ValueError("Navigation session is not editable")
+            raise DomainError("Navigation session is not editable")
 
         answer = await self._repo.get_answer(session_id=session_id, task_id=task_id)
         if answer is None:
-            raise ValueError(f"Task {task_id!r} is not part of session {session_id!r}")
+            raise DomainError(f"Task {task_id!r} is not part of session {session_id!r}")
 
         answer.student_answer = student_answer
         answer.answered_at = datetime.now(timezone.utc)
@@ -162,7 +168,7 @@ class NavigationService:
     async def submit_session(self, session_id: str) -> NavigationSessionResult:
         session = await self._repo.get_session(session_id=session_id)
         if session is None:
-            raise ValueError(f"Navigation session {session_id!r} not found")
+            raise NotFoundError(f"Navigation session {session_id!r} not found")
 
         if session.status == NavigationSessionStatus.EVALUATED:
             return await self.get_result(session_id=session_id)
@@ -178,25 +184,13 @@ class NavigationService:
         tasks = await self._repo.list_tasks_for_sheet(session.sheet_number)
         tasks_by_id = {t.task_id: t for t in tasks}
 
+        gradable = [answer for answer in answers if answer.task_id in tasks_by_id]
+        evaluations = await self._evaluate_answers(gradable, tasks_by_id)
+
         total_score = 0.0
-        for answer in answers:
-            task = tasks_by_id.get(answer.task_id)
-            if task is None:
-                continue
-
-            evaluation = await self._evaluator.evaluate(
-                NavigationEvaluationRequest(
-                    context=task.context,
-                    sub_questions=[sq.text for sq in task.sub_questions],
-                    key_answers=task.key_answers,
-                    solution_text=task.solution_text,
-                    student_answer=answer.student_answer,
-                    max_score=float(task.points),
-                )
-            )
-
-            score = max(0.0, min(float(task.points), evaluation.score))
-            answer.score = round(score, 1)
+        for answer, evaluation in zip(gradable, evaluations, strict=True):
+            max_score = float(tasks_by_id[answer.task_id].points)
+            answer.score = round(max(0.0, min(max_score, evaluation.score)), 1)
             answer.is_correct = evaluation.is_correct
             answer.feedback = evaluation.feedback
             total_score += answer.score
@@ -214,7 +208,7 @@ class NavigationService:
         details = await self.get_session_details(session_id=session_id)
         session = details.session
         if session.status != NavigationSessionStatus.EVALUATED:
-            raise ValueError("Navigation result is not available yet")
+            raise DomainError("Navigation result is not available yet")
 
         questions: list[NavigationQuestionResult] = []
         for q in details.questions:
@@ -248,3 +242,26 @@ class NavigationService:
             pass_score_threshold=self._pass_threshold,
             questions=questions,
         )
+
+    async def _evaluate_answers(
+        self,
+        answers: list[NavigationAnswer],
+        tasks_by_id: dict[str, NavigationTask],
+    ) -> list[NavigationEvaluation]:
+        semaphore = asyncio.Semaphore(MAX_PARALLEL_EVALUATIONS)
+
+        async def evaluate(answer: NavigationAnswer) -> NavigationEvaluation:
+            task = tasks_by_id[answer.task_id]
+            async with semaphore:
+                return await self._evaluator.evaluate(
+                    NavigationEvaluationRequest(
+                        context=task.context,
+                        sub_questions=[sq.text for sq in task.sub_questions],
+                        key_answers=task.key_answers,
+                        solution_text=task.solution_text,
+                        student_answer=answer.student_answer,
+                        max_score=float(task.points),
+                    )
+                )
+
+        return await asyncio.gather(*(evaluate(answer) for answer in answers))

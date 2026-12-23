@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from datetime import date, datetime, timedelta, timezone
 
+from card.model.card import Card
+from common.errors import NotFoundError
 from scheduling.model.card_scheduling_info import CardSchedulingInfo
 from scheduling.model.rating import Rating
 from scheduling.model.review_log import ReviewLog
@@ -45,130 +47,97 @@ class StudyService:
         self._new_card_limit_per_queue = max(0, new_card_limit_per_queue)
 
     async def get_due_cards(self, topic: SksTopic | None = None) -> list[StudyCard]:
-        return await self._build_due_queue(topic=topic, persist_new_cards=True)
-
-    async def _build_due_queue(
-        self,
-        topic: SksTopic | None,
-        persist_new_cards: bool,
-    ) -> list[StudyCard]:
-        now = datetime.now(timezone.utc)
-        due_infos = await self._scheduling_repo.get_due(before=now)
-
-        study_cards: list[StudyCard] = []
-        for info in due_infos:
-            card = await self._card_repo.get_by_id(info.card_id)
-            if card is None:
-                continue
-            if topic is not None and topic.value not in card.tags:
-                continue
-            study_cards.append(StudyCard(card=card, scheduling_info=info))
-
-        new_card_slots = max(0, self._new_card_limit_per_queue - len(study_cards))
-        if new_card_slots == 0:
-            return study_cards
-
-        new_cards = await self._introduce_new_cards(
-            topic=topic,
-            limit=new_card_slots,
-            persist=persist_new_cards,
-        )
-        return study_cards + new_cards
+        cards = await self._load_cards(topic)
+        return await self._build_due_queue(cards, persist_new_cards=True)
 
     async def get_practice_cards(
         self, topic: SksTopic | None = None
     ) -> list[StudyCard]:
-        return await self._build_practice_queue(topic=topic, persist_new_cards=True)
+        cards = await self._load_cards(topic)
+        due_queue = await self._build_due_queue(cards, persist_new_cards=True)
+        return await self._extend_to_practice_queue(due_queue, cards)
 
-    async def _build_practice_queue(
-        self,
-        topic: SksTopic | None,
-        persist_new_cards: bool,
-    ) -> list[StudyCard]:
-        due_first = await self._build_due_queue(
-            topic=topic,
-            persist_new_cards=persist_new_cards,
-        )
-        if len(due_first) >= self._new_card_limit_per_queue:
-            return due_first
-
-        queue = list(due_first)
-        seen_card_ids = {sc.card.card_id for sc in queue}
-        remaining = self._new_card_limit_per_queue - len(queue)
-
-        all_infos = await self._scheduling_repo.list_all()
-        all_infos_sorted = sorted(
-            all_infos,
-            key=lambda i: (
-                i.due,
-                i.last_review or datetime.min.replace(tzinfo=timezone.utc),
-                i.card_id,
-            ),
-        )
-
-        for info in all_infos_sorted:
-            if remaining <= 0:
-                break
-            if info.card_id in seen_card_ids:
-                continue
-            card = await self._card_repo.get_by_id(info.card_id)
-            if card is None:
-                continue
-            if topic is not None and topic.value not in card.tags:
-                continue
-            queue.append(StudyCard(card=card, scheduling_info=info))
-            seen_card_ids.add(info.card_id)
-            remaining -= 1
-
-        if remaining <= 0:
-            return queue
-
-        introduced = await self._introduce_new_cards(
-            topic=topic,
-            limit=remaining,
-            persist=persist_new_cards,
-        )
-        return queue + introduced
-
-    async def _introduce_new_cards(
-        self,
-        topic: SksTopic | None,
-        limit: int,
-        persist: bool,
-    ) -> list[StudyCard]:
-        if limit <= 0:
-            return []
-
-        candidates = (
+    async def _load_cards(self, topic: SksTopic | None) -> dict[str, Card]:
+        cards = (
             await self._card_repo.get_by_tags([topic.value])
             if topic is not None
             else await self._card_repo.list_all()
         )
+        return {card.card_id: card for card in cards}
 
-        introduced: list[StudyCard] = []
-        for card in candidates:
-            if len(introduced) >= limit:
-                break
+    async def _build_due_queue(
+        self,
+        cards: dict[str, Card],
+        persist_new_cards: bool,
+    ) -> list[StudyCard]:
+        now = datetime.now(timezone.utc)
+        due_infos = await self._scheduling_repo.get_due(before=now)
+        queue = [
+            StudyCard(card=cards[info.card_id], scheduling_info=info)
+            for info in due_infos
+            if info.card_id in cards
+        ]
+        new_cards = await self._pick_new_cards(
+            cards, limit=self._new_card_limit_per_queue - len(queue)
+        )
+        if persist_new_cards:
+            for study_card in new_cards:
+                await self._scheduling_repo.save(study_card.scheduling_info)
+        return queue + new_cards
 
-            existing = await self._scheduling_repo.get_by_card_id(card.card_id)
-            if existing is not None:
-                continue
+    async def _extend_to_practice_queue(
+        self,
+        due_queue: list[StudyCard],
+        cards: dict[str, Card],
+    ) -> list[StudyCard]:
+        remaining = self._new_card_limit_per_queue - len(due_queue)
+        if remaining <= 0:
+            return due_queue
 
-            info = CardSchedulingInfo(card_id=card.card_id)
-            if persist:
-                await self._scheduling_repo.save(info)
-            introduced.append(StudyCard(card=card, scheduling_info=info))
+        queued_ids = {study_card.card.card_id for study_card in due_queue}
+        upcoming = sorted(
+            (
+                info
+                for info in await self._scheduling_repo.list_all()
+                if info.card_id in cards and info.card_id not in queued_ids
+            ),
+            key=lambda info: (
+                info.due,
+                info.last_review or datetime.min.replace(tzinfo=timezone.utc),
+                info.card_id,
+            ),
+        )
+        return due_queue + [
+            StudyCard(card=cards[info.card_id], scheduling_info=info)
+            for info in upcoming[:remaining]
+        ]
 
-        return introduced
+    async def _pick_new_cards(
+        self,
+        cards: dict[str, Card],
+        limit: int,
+    ) -> list[StudyCard]:
+        if limit <= 0:
+            return []
+
+        known_ids = {info.card_id for info in await self._scheduling_repo.list_all()}
+        new_cards = [card for card_id, card in cards.items() if card_id not in known_ids]
+        return [
+            StudyCard(
+                card=card,
+                scheduling_info=CardSchedulingInfo(card_id=card.card_id),
+            )
+            for card in new_cards[:limit]
+        ]
 
     async def review_card(self, card_id: str, rating: Rating) -> StudyCard:
         scheduling_info = await self._scheduling_repo.get_by_card_id(card_id)
         if scheduling_info is None:
-            raise ValueError(f"No scheduling info found for card {card_id!r}")
+            raise NotFoundError(f"No scheduling info found for card {card_id!r}")
 
         card = await self._card_repo.get_by_id(card_id)
         if card is None:
-            raise ValueError(f"Card {card_id!r} not found")
+            raise NotFoundError(f"Card {card_id!r} not found")
 
         updated_info, review_log = self._scheduling_service.review_card(
             scheduling_info, rating
@@ -188,17 +157,17 @@ class StudyService:
 
         scheduling_info = await self._scheduling_repo.get_by_card_id(card_id)
         if scheduling_info is None:
-            raise ValueError(f"No scheduling info found for card {card_id!r}")
+            raise NotFoundError(f"No scheduling info found for card {card_id!r}")
 
         card = await self._card_repo.get_by_id(card_id)
         if card is None:
-            raise ValueError(f"Card {card_id!r} not found")
+            raise NotFoundError(f"Card {card_id!r} not found")
 
         payload = await self._answer_evaluator.evaluate(
             StudyAnswerEvaluationRequest(
-                question_text=card.front.text,
+                question_text=card.front.plain_text,
                 short_answer=card.short_answer,
-                reference_answer=card.answer.text,
+                reference_answer=card.answer.plain_text,
                 user_answer=user_answer,
                 max_points=1.0,
             )
@@ -221,10 +190,9 @@ class StudyService:
         )
 
     async def get_dashboard_summary(self) -> DashboardSummary:
-        due_cards = await self._build_due_queue(topic=None, persist_new_cards=False)
-        practice_cards = await self._build_practice_queue(
-            topic=None, persist_new_cards=False
-        )
+        cards = await self._load_cards(topic=None)
+        due_cards = await self._build_due_queue(cards, persist_new_cards=False)
+        practice_cards = await self._extend_to_practice_queue(due_cards, cards)
         review_logs = await self._scheduling_repo.list_review_logs()
 
         due_by_topic: dict[str, int] = {topic.value: 0 for topic in SksTopic}
@@ -245,7 +213,7 @@ class StudyService:
         reviewed_today = sum(
             1 for log in review_logs if log.reviewed_at.astimezone(timezone.utc).date() == today_utc
         )
-        streak_days = _calculate_streak_days(review_logs)
+        streak_days = _calculate_streak_days(review_logs, today_utc)
 
         return DashboardSummary(
             due_now=len(due_cards),
@@ -257,15 +225,12 @@ class StudyService:
         )
 
 
-def _calculate_streak_days(review_logs: list[ReviewLog]) -> int:
-    if not review_logs:
-        return 0
-
+def _calculate_streak_days(review_logs: list[ReviewLog], today: date) -> int:
     activity_days: set[date] = {
         log.reviewed_at.astimezone(timezone.utc).date()
         for log in review_logs
     }
-    cursor = max(activity_days)
+    cursor = today if today in activity_days else today - timedelta(days=1)
     streak = 0
 
     while cursor in activity_days:

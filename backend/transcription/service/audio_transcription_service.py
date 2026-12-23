@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from common.errors import DomainError
 from transcription.service.audio_transcriber_port import AudioTranscriberPort
 
 
@@ -35,6 +36,10 @@ class AudioTranscriptionService:
         self._default_language = default_language
         self._max_file_bytes = max_file_bytes
 
+    @property
+    def max_file_bytes(self) -> int:
+        return self._max_file_bytes
+
     async def transcribe_audio(
         self,
         *,
@@ -45,20 +50,21 @@ class AudioTranscriptionService:
     ) -> str:
         if self._transcriber is None:
             raise AudioTranscriptionUnavailableError(
-                "Audio transcription is not configured. Set TRANSCRIPTION_OPENAI_API_KEY."
+                "Transkription ist nicht aktiviert. "
+                "Bitte in den Einstellungen einen OpenAI-Key hinterlegen."
             )
 
         if not audio_bytes:
-            raise ValueError("Audio file is empty.")
+            raise DomainError("Audio file is empty.")
         if len(audio_bytes) > self._max_file_bytes:
-            raise ValueError("Audio file exceeds the maximum allowed size.")
+            raise DomainError("Audio file exceeds the maximum allowed size.")
 
         normalized_content_type = _normalize_content_type(content_type)
         if (
             normalized_content_type is not None
             and normalized_content_type not in self._ALLOWED_CONTENT_TYPES
         ):
-            raise ValueError("Unsupported audio format.")
+            raise DomainError("Unsupported audio format.")
 
         normalized_language = (language or self._default_language).strip().lower()
         if not normalized_language:
@@ -71,7 +77,7 @@ class AudioTranscriptionService:
             language=normalized_language,
         )
         if not transcript.strip():
-            raise ValueError("No transcript could be generated from the recording.")
+            raise DomainError("No transcript could be generated from the recording.")
         return transcript.strip()
 
 

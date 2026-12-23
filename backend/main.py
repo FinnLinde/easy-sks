@@ -11,50 +11,29 @@ _BACKEND_DIR = Path(__file__).resolve().parent
 load_dotenv(_BACKEND_DIR / ".env", override=False)
 load_dotenv(_BACKEND_DIR / ".env.local", override=False)
 
-from fastapi import APIRouter, Depends, FastAPI
+from fastapi import APIRouter, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from sqlalchemy.ext.asyncio import AsyncSession
+from fastapi.responses import JSONResponse
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from card.controller.card_controller import (
-    get_card_repository as _card_repo_placeholder,
-    router as card_router,
-)
-from dependencies import (
-    get_audio_transcription_service,
-    get_card_repository,
-    get_db_session,
-    get_exam_service,
-    get_navigation_service,
-    get_settings_service,
-    get_study_service,
-)
-from exam.controller.exam_controller import (
-    get_exam_service as _exam_svc_placeholder,
-    router as exam_router,
-)
-from navigation.controller.navigation_controller import (
-    get_navigation_service as _nav_svc_placeholder,
-    router as navigation_router,
-)
-from settings.controller.settings_controller import (
-    get_settings_service as _settings_svc_placeholder,
-    router as settings_router,
-)
-from study.controller.study_controller import (
-    get_study_service as _study_svc_placeholder,
-    router as study_router,
-)
-from transcription.controller.transcription_controller import (
-    get_audio_transcription_service as _transcription_svc_placeholder,
-    router as transcription_router,
-)
+import dependencies
+from card.controller import card_controller
+from common.errors import DomainError, NotFoundError
+from common.http_security import CrossOriginWriteGuard
+from exam.controller import exam_controller
+from navigation.controller import navigation_controller
+from settings.controller import settings_controller
+from study.controller import study_controller
+from transcription.controller import transcription_controller
 
 
-def _get_cors_origins() -> list[str]:
-    raw_origins = os.getenv("APP_CORS_ORIGINS", "http://localhost:3000")
-    origins = [origin.strip() for origin in raw_origins.split(",") if origin.strip()]
-    return origins or ["http://localhost:3000"]
+def _get_list_env(name: str, default: str) -> list[str]:
+    values = [value.strip() for value in os.getenv(name, default).split(",")]
+    return [value for value in values if value] or default.split(",")
 
+
+_CORS_ORIGINS = _get_list_env("APP_CORS_ORIGINS", "http://localhost:3000")
+_ALLOWED_HOSTS = _get_list_env("APP_ALLOWED_HOSTS", "localhost,127.0.0.1")
 
 app = FastAPI(
     title="Easy SKS API",
@@ -65,64 +44,41 @@ app = FastAPI(
     redoc_url="/redoc",
 )
 
+app.add_middleware(CrossOriginWriteGuard, allowed_origins=_CORS_ORIGINS)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=_get_cors_origins(),
+    allow_origins=_CORS_ORIGINS,
     allow_credentials=False,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT"],
+    allow_headers=["Content-Type"],
 )
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=_ALLOWED_HOSTS)
 
 
-# -- Dependency overrides --------------------------------------------------
-# Controllers declare lightweight placeholder dependencies; we override them
-# here with the real wired-up implementations.
+@app.exception_handler(DomainError)
+async def handle_domain_error(_: Request, exc: DomainError) -> JSONResponse:
+    status_code = 404 if isinstance(exc, NotFoundError) else 400
+    return JSONResponse({"detail": str(exc)}, status_code=status_code)
 
 
-async def _wired_study_service(session: AsyncSession = Depends(get_db_session)):
-    return await get_study_service(session)
+# Controllers declare placeholder dependencies so they stay free of infrastructure.
+app.dependency_overrides |= {
+    card_controller.get_card_repository: dependencies.get_card_repository,
+    exam_controller.get_exam_service: dependencies.get_exam_service,
+    navigation_controller.get_navigation_service: dependencies.get_navigation_service,
+    settings_controller.get_settings_service: dependencies.get_settings_service,
+    study_controller.get_study_service: dependencies.get_study_service,
+    transcription_controller.get_audio_transcription_service: (
+        dependencies.get_audio_transcription_service
+    ),
+}
 
-
-async def _wired_card_repository(session: AsyncSession = Depends(get_db_session)):
-    return await get_card_repository(session)
-
-
-async def _wired_exam_service(session: AsyncSession = Depends(get_db_session)):
-    return await get_exam_service(session)
-
-
-async def _wired_navigation_service(session: AsyncSession = Depends(get_db_session)):
-    return await get_navigation_service(session)
-
-
-async def _wired_audio_transcription_service(
-    session: AsyncSession = Depends(get_db_session),
-):
-    return await get_audio_transcription_service(session)
-
-
-async def _wired_settings_service(session: AsyncSession = Depends(get_db_session)):
-    return await get_settings_service(session)
-
-
-app.dependency_overrides[_study_svc_placeholder] = _wired_study_service
-app.dependency_overrides[_card_repo_placeholder] = _wired_card_repository
-app.dependency_overrides[_exam_svc_placeholder] = _wired_exam_service
-app.dependency_overrides[_nav_svc_placeholder] = _wired_navigation_service
-app.dependency_overrides[_transcription_svc_placeholder] = (
-    _wired_audio_transcription_service
-)
-app.dependency_overrides[_settings_svc_placeholder] = _wired_settings_service
-
-
-# -- Routers ---------------------------------------------------------------
-
-app.include_router(study_router)
-app.include_router(card_router)
-app.include_router(exam_router)
-app.include_router(navigation_router)
-app.include_router(transcription_router)
-app.include_router(settings_router)
+app.include_router(study_controller.router)
+app.include_router(card_controller.router)
+app.include_router(exam_controller.router)
+app.include_router(navigation_controller.router)
+app.include_router(transcription_controller.router)
+app.include_router(settings_controller.router)
 
 
 public_router = APIRouter(tags=["General"])

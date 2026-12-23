@@ -1,6 +1,7 @@
 "use client";
 
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { CardText } from "@/components/study/card-text";
 import { Badge } from "@/components/ui/badge";
 import type { StudyCard } from "@/services/study/study-service";
 
@@ -35,8 +36,11 @@ export function Flashcard({ studyCard, revealed, onReveal }: FlashcardProps) {
           <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground mb-2">
             Frage
           </p>
-              <p className="text-lg leading-relaxed text-foreground md:text-xl">{card.front.text}</p>
-            </div>
+          <CardText
+            text={card.front.text}
+            className="text-lg leading-relaxed text-foreground md:text-xl"
+          />
+        </div>
 
         {/* Answer (revealed) */}
         {revealed ? (
@@ -45,13 +49,13 @@ export function Flashcard({ studyCard, revealed, onReveal }: FlashcardProps) {
               <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground mb-2">
                 Antwort
               </p>
-              <p className="leading-relaxed text-foreground/90">{card.answer.text}</p>
+              <CardText text={card.answer.text} className="leading-relaxed text-foreground/90" />
             </div>
 
             {card.short_answer.length > 0 && (
               <div>
                 <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground mb-2">
-                  Kurzantwort
+                  Kurzantwort (eigene Zusammenfassung, nicht amtlich)
                 </p>
                 <ul className="list-disc list-inside space-y-1 text-sm">
                   {card.short_answer.map((point, i) => (

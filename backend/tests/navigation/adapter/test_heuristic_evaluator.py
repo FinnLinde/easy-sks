@@ -2,7 +2,7 @@
 
 import pytest
 
-from navigation.service.heuristic_navigation_evaluator import HeuristicNavigationEvaluator
+from navigation.adapter.heuristic_navigation_evaluator import HeuristicNavigationEvaluator
 from navigation.service.navigation_evaluator_port import NavigationEvaluationRequest
 
 

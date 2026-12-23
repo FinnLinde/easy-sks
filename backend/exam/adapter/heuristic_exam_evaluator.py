@@ -3,13 +3,10 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable
 
+from common.scoring import clamp_to_step
 from exam.model.exam_result import ExamEvaluation
-from exam.service.exam_evaluator_port import (
-    ExamEvaluatorCapabilities,
-    ExamEvaluationRequest,
-)
+from exam.service.exam_evaluator_port import ExamEvaluationRequest
 
 
 class HeuristicExamEvaluator:
@@ -19,7 +16,7 @@ class HeuristicExamEvaluator:
     external model credentials.
     """
 
-    def evaluate_sync(self, request: ExamEvaluationRequest) -> ExamEvaluation:
+    async def evaluate(self, request: ExamEvaluationRequest) -> ExamEvaluation:
         student_text = request.student_answer.strip()
         if not student_text:
             return ExamEvaluation(
@@ -49,8 +46,9 @@ class HeuristicExamEvaluator:
                 missing.append(phrase)
 
         ratio = len(covered) / len(phrases)
-        raw_score = ratio * request.max_score
-        score = float(round(raw_score))
+        score = clamp_to_step(
+            ratio * request.max_score, request.max_score, request.score_step
+        )
         is_correct = score >= (request.max_score * 0.75)
 
         if ratio >= 0.9:
@@ -58,24 +56,13 @@ class HeuristicExamEvaluator:
         elif ratio >= 0.55:
             feedback = "Teilweise korrekt, einige Kernpunkte fehlen noch."
         else:
-            feedback = "Zu viele Kernpunkte fehlen fuer eine ausreichende Bewertung."
+            feedback = "Zu viele Kernpunkte fehlen für eine ausreichende Bewertung."
 
         return ExamEvaluation(
-            score=max(0.0, min(request.max_score, score)),
+            score=score,
             is_correct=is_correct,
             feedback=feedback,
             errors=[f"Fehlender Kernpunkt: {point}" for point in missing[:5]],
-        )
-
-    async def evaluate(self, request: ExamEvaluationRequest) -> ExamEvaluation:
-        return self.evaluate_sync(request)
-
-    def capabilities(self) -> ExamEvaluatorCapabilities:
-        return ExamEvaluatorCapabilities(
-            provider="heuristic",
-            model=None,
-            deterministic=True,
-            notes="Keyword-based fallback evaluator",
         )
 
 

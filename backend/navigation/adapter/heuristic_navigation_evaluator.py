@@ -42,7 +42,7 @@ class HeuristicNavigationEvaluator:
             if value and value in student_normalised:
                 matched += 1
 
-        ratio = matched / len(request.key_answers) if request.key_answers else 0.0
+        ratio = matched / len(request.key_answers)
         score = round(request.max_score * ratio, 1)
         is_correct = ratio >= 0.8
 
@@ -57,9 +57,6 @@ class HeuristicNavigationEvaluator:
             feedback = "Keine übereinstimmenden Werte gefunden. Bitte Musterlösung prüfen."
 
         return NavigationEvaluation(score=score, is_correct=is_correct, feedback=feedback)
-
-    def capabilities(self):
-        return {"provider": "heuristic", "deterministic": True}
 
 
 def _normalise(text: str) -> str:

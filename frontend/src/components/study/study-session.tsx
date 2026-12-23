@@ -333,6 +333,9 @@ export function StudySession() {
                           Vorschlag: {currentEvaluation.improved_answer_suggestion}
                         </p>
                       )}
+                      <p className="text-xs text-muted-foreground">
+                        Automatisch bewertet – kann falsch sein.
+                      </p>
                     </div>
                   ) : null}
                 </>

@@ -11,5 +11,5 @@ class ExamCardRepositoryPort(Protocol):
     async def list_all(self) -> list[Card]:
         ...
 
-    async def get_by_id(self, card_id: str) -> Card | None:
+    async def get_by_ids(self, card_ids: list[str]) -> list[Card]:
         ...

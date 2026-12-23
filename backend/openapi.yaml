@@ -165,7 +165,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/card__controller__card_controller__CardOut'
+                $ref: '#/components/schemas/CardOut'
         '422':
           description: Validation Error
           content:
@@ -618,9 +618,11 @@ components:
         audio:
           type: string
           format: binary
+          contentMediaType: application/octet-stream
           title: Audio
         language:
           type: string
+          pattern: ^[a-z]{2}$
           title: Language
           default: de
       type: object
@@ -660,6 +662,39 @@ components:
       - image_id
       - storage_key
       title: CardImageOut
+    CardOut:
+      properties:
+        card_id:
+          type: string
+          title: Card Id
+        front:
+          $ref: '#/components/schemas/CardContentOut'
+        answer:
+          $ref: '#/components/schemas/CardContentOut'
+        short_answer:
+          items:
+            type: string
+          type: array
+          title: Short Answer
+        tags:
+          items:
+            type: string
+          type: array
+          title: Tags
+        exam_sheets:
+          items:
+            type: integer
+          type: array
+          title: Exam Sheets
+      type: object
+      required:
+      - card_id
+      - front
+      - answer
+      - short_answer
+      - tags
+      - exam_sheets
+      title: CardOut
     DashboardSummaryOut:
       properties:
         due_now:
@@ -699,6 +734,7 @@ components:
           title: Card Id
         user_answer:
           type: string
+          maxLength: 10000
           title: User Answer
       type: object
       required:
@@ -1294,6 +1330,7 @@ components:
       properties:
         student_answer:
           type: string
+          maxLength: 10000
           title: Student Answer
           default: ''
       type: object
@@ -1328,6 +1365,7 @@ components:
       properties:
         student_answer:
           type: string
+          maxLength: 10000
           title: Student Answer
           default: ''
       type: object
@@ -1402,16 +1440,22 @@ components:
         openai_api_key:
           anyOf:
           - type: string
+            maxLength: 512
+            pattern: ^[\x21-\x7e]*$
           - type: 'null'
           title: Openai Api Key
         openai_chat_model:
           anyOf:
           - type: string
+            maxLength: 128
+            pattern: ^[A-Za-z0-9._:/-]*$
           - type: 'null'
           title: Openai Chat Model
         openai_transcription_model:
           anyOf:
           - type: string
+            maxLength: 128
+            pattern: ^[A-Za-z0-9._:/-]*$
           - type: 'null'
           title: Openai Transcription Model
       type: object
@@ -1482,7 +1526,7 @@ components:
     StudyCardOut:
       properties:
         card:
-          $ref: '#/components/schemas/study__controller__study_controller__CardOut'
+          $ref: '#/components/schemas/CardOut'
         scheduling_info:
           $ref: '#/components/schemas/SchedulingInfoOut'
       type: object
@@ -1531,75 +1575,14 @@ components:
         type:
           type: string
           title: Error Type
+        input:
+          title: Input
+        ctx:
+          type: object
+          title: Context
       type: object
       required:
       - loc
       - msg
       - type
       title: ValidationError
-    card__controller__card_controller__CardOut:
-      properties:
-        card_id:
-          type: string
-          title: Card Id
-        front:
-          $ref: '#/components/schemas/CardContentOut'
-        answer:
-          $ref: '#/components/schemas/CardContentOut'
-        short_answer:
-          items:
-            type: string
-          type: array
-          title: Short Answer
-        tags:
-          items:
-            type: string
-          type: array
-          title: Tags
-        exam_sheets:
-          items:
-            type: integer
-          type: array
-          title: Exam Sheets
-      type: object
-      required:
-      - card_id
-      - front
-      - answer
-      - short_answer
-      - tags
-      - exam_sheets
-      title: CardOut
-    study__controller__study_controller__CardOut:
-      properties:
-        card_id:
-          type: string
-          title: Card Id
-        front:
-          $ref: '#/components/schemas/CardContentOut'
-        answer:
-          $ref: '#/components/schemas/CardContentOut'
-        short_answer:
-          items:
-            type: string
-          type: array
-          title: Short Answer
-        tags:
-          items:
-            type: string
-          type: array
-          title: Tags
-        exam_sheets:
-          items:
-            type: integer
-          type: array
-          title: Exam Sheets
-      type: object
-      required:
-      - card_id
-      - front
-      - answer
-      - short_answer
-      - tags
-      - exam_sheets
-      title: CardOut

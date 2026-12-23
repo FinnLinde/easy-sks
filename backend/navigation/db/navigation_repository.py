@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from navigation.db.navigation_db_mapper import NavigationDbMapper
@@ -27,28 +27,10 @@ class NavigationRepository:
         result = await self._session.execute(stmt)
         return [NavigationDbMapper.task_to_domain(row) for row in result.scalars().all()]
 
-    async def get_task(self, task_id: str) -> NavigationTask | None:
-        row = await self._session.get(NavigationTaskRow, task_id)
-        if row is None:
-            return None
-        return NavigationDbMapper.task_to_domain(row)
-
-    async def get_distinct_sheet_numbers(self) -> list[int]:
-        stmt = (
-            select(NavigationTaskRow.sheet_number)
-            .distinct()
-            .order_by(NavigationTaskRow.sheet_number.asc())
-        )
-        result = await self._session.execute(stmt)
-        return [row[0] for row in result.all()]
-
     async def count_tasks_per_sheet(self) -> dict[int, int]:
-        from sqlalchemy import func
-
         stmt = (
             select(NavigationTaskRow.sheet_number, func.count(NavigationTaskRow.task_id))
             .group_by(NavigationTaskRow.sheet_number)
-            .order_by(NavigationTaskRow.sheet_number.asc())
         )
         result = await self._session.execute(stmt)
         return {row[0]: row[1] for row in result.all()}

@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-from settings.db.settings_repository import SettingsRepository
 from settings.model.app_settings import AppSettings
+from settings.service.settings_repository_port import SettingsRepositoryPort
 
 
 class SettingsService:
-    def __init__(self, repository: SettingsRepository) -> None:
+    def __init__(self, repository: SettingsRepositoryPort) -> None:
         self._repo = repository
 
     async def get(self) -> AppSettings:

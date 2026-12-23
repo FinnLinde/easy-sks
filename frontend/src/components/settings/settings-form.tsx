@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -11,8 +12,8 @@ import {
 } from "@/services/settings/settings-service";
 import { notifySettingsUpdated } from "@/services/settings/app-settings-context";
 
-const DEFAULT_CHAT_MODEL = "gpt-4o-mini";
-const DEFAULT_TRANSCRIPTION_MODEL = "gpt-4o-mini-transcribe";
+const DEFAULT_CHAT_MODEL = "gpt-6-luna";
+const DEFAULT_TRANSCRIPTION_MODEL = "gpt-transcribe";
 
 export function SettingsForm() {
   const [settings, setSettings] = useState<AppSettings | null>(null);
@@ -131,6 +132,15 @@ export function SettingsForm() {
             className="size-5 cursor-pointer accent-sky-400"
           />
         </label>
+
+        <p className="rounded-lg border border-sky-500/30 bg-sky-500/10 p-3 text-xs text-sky-100">
+          Bei aktivierter KI werden Frage, Musterlösung, deine Antworten und
+          Sprachaufnahmen an OpenAI übertragen und dort auch außerhalb der EU
+          verarbeitet. Gib keine persönlichen Daten in Antworten ein.{" "}
+          <Link href="/legal#datenschutz" className="underline">
+            Details zum Datenschutz
+          </Link>
+        </p>
 
         <div className="space-y-2">
           <label className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
